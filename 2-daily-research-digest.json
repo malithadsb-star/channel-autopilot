@@ -1,0 +1,165 @@
+{
+  "name": "2 - Daily Research Digest (8am ideas)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000001",
+      "name": "Every day 8am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-660, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per source. Add, remove or swap feeds freely.\n// Any public RSS URL works. YouTube channel feeds use the channel ID.\nconst feeds = [\n  { channel: 'BloodyGamer', topic: 'COD Mobile', url: 'https://news.google.com/rss/search?q=%22Call+of+Duty+Mobile%22+update&hl=en&gl=US&ceid=US:en' },\n  { channel: 'BloodyGamer', topic: 'Mobile gaming', url: 'https://news.google.com/rss/search?q=mobile+gaming+esports&hl=en&gl=US&ceid=US:en' },\n  { channel: 'Glimpse AI',  topic: 'AI tools',    url: 'https://news.google.com/rss/search?q=new+AI+tool+launch&hl=en&gl=US&ceid=US:en' },\n  { channel: 'Glimpse AI',  topic: 'AI news',     url: 'https://news.google.com/rss/search?q=AI+model+release&hl=en&gl=US&ceid=US:en' },\n  { channel: 'GRWM',        topic: 'Style',       url: 'https://news.google.com/rss/search?q=grooming+routine+trend&hl=en&gl=US&ceid=US:en' }\n];\nreturn feeds.map(f => ({ json: f }));"
+      },
+      "id": "b2000000-0000-4000-8000-000000000002",
+      "name": "Feed list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-440, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000003",
+      "name": "Read feed",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [-220, 300],
+      "onError": "continueRegularOutput",
+      "notes": "Set to keep going if one feed is down, so a single dead URL never kills the morning run."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep only the last 48 hours, cap the volume, and strip it down to what the model needs.\nconst cutoff = Date.now() - 48 * 60 * 60 * 1000;\nconst seen = new Set();\nconst rows = [];\n\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  const title = (j.title || '').trim();\n  if (!title || seen.has(title)) continue;\n  seen.add(title);\n\n  const when = Date.parse(j.isoDate || j.pubDate || '') || Date.now();\n  if (when < cutoff) continue;\n\n  rows.push({\n    title: title.slice(0, 180),\n    link: typeof j.link === 'string' && j.link.startsWith('https://') ? j.link : '',\n    when: new Date(when).toISOString().slice(0, 10)\n  });\n}\n\nif (rows.length === 0) {\n  return [{ json: { headlines: 'No fresh headlines in the last 48 hours.', count: 0 } }];\n}\n\nconst headlines = rows.slice(0, 40).map((r, i) => `${i + 1}. ${r.title} (${r.when})`).join('\\n');\nreturn [{ json: { headlines, count: rows.length, links: rows.slice(0, 40) } }];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000004",
+      "name": "Trim to fresh headlines",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: 'claude-sonnet-5-5',\n  max_tokens: 1800,\n  messages: [{\n    role: 'user',\n    content: `You are the research assistant for three YouTube channels run by one creator in Abu Dhabi.\\n\\nCHANNEL 1 BloodyGamer - Call of Duty Mobile and mobile gaming. Audience: players in Sri Lanka and worldwide, 13-28. Tone: high energy, gamer slang.\\nCHANNEL 2 Glimpse AI - AI tools and tutorials, English and Sinhala. Audience: students and freelancers, 18-40. Tone: clear and useful.\\nCHANNEL 3 GRWM - get ready with me, grooming and routines. Audience: lifestyle viewers 16-30. Tone: warm and personal.\\n\\nHere are today's headlines:\\n\\n${$json.headlines}\\n\\nPick the 5 strongest video opportunities for TODAY. Skip anything that is not genuinely timely or interesting. For each one give exactly this plain-text shape, no markdown:\\n\\nIDEA n - [which channel]\\nTITLE: a YouTube title under 60 characters\\nHOOK: the exact first sentence to say out loud in the first 5 seconds\\nFORMAT: Short or long-form\\nWHY TODAY: one line on why this is worth filming now\\n\\nThen a final line starting FILM FIRST: naming the single idea to do first and why.`\n  }]\n}) }}",
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000005",
+      "name": "AI picks 5 ideas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 300],
+      "notes": "Same Header Auth credential as workflow 1: x-api-key = your Anthropic API key."
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.first().json?.content?.[0]?.text ?? 'The model returned nothing today.';\nconst today = new Date().toISOString().slice(0, 10);\nconst count = $('Trim to fresh headlines').first().json.count ?? 0;\nreturn [{ json: { date: today, ideas: text, headlinesScanned: count } }];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000006",
+      "name": "Shape the digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "PASTE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Ideas",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $json.date }}",
+            "Ideas": "={{ $json.ideas }}",
+            "Scanned": "={{ $json.headlinesScanned }}"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000007",
+      "name": "Save to Google Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [660, 200],
+      "notes": "Make a Sheet with a tab called 'Ideas' and header row: Date | Ideas | Scanned. Paste the Sheet ID from its URL."
+    },
+    {
+      "parameters": {
+        "sendTo": "PASTE_YOUR_EMAIL",
+        "subject": "=Today's 5 video ideas - {{ $json.date }}",
+        "emailType": "text",
+        "message": "={{ $json.ideas }}\n\n---\nScanned {{ $json.headlinesScanned }} headlines from the last 48 hours.",
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000008",
+      "name": "Email me the digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [660, 400],
+      "notes": "Prefer Telegram or WhatsApp? Delete this node and drop in the Telegram node - same input, no other change needed."
+    }
+  ],
+  "connections": {
+    "Every day 8am": {
+      "main": [[{ "node": "Feed list", "type": "main", "index": 0 }]]
+    },
+    "Feed list": {
+      "main": [[{ "node": "Read feed", "type": "main", "index": 0 }]]
+    },
+    "Read feed": {
+      "main": [[{ "node": "Trim to fresh headlines", "type": "main", "index": 0 }]]
+    },
+    "Trim to fresh headlines": {
+      "main": [[{ "node": "AI picks 5 ideas", "type": "main", "index": 0 }]]
+    },
+    "AI picks 5 ideas": {
+      "main": [[{ "node": "Shape the digest", "type": "main", "index": 0 }]]
+    },
+    "Shape the digest": {
+      "main": [
+        [
+          { "node": "Save to Google Sheet", "type": "main", "index": 0 },
+          { "node": "Email me the digest", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {},
+  "meta": { "instanceId": "channel-autopilot" },
+  "tags": []
+}

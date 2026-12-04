@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Channel Autopilot</title>
+<style>
+  :root{
+    --bg:#0b0d12; --bg2:#12151d; --card:#171b25; --card2:#1d222e;
+    --line:#262c3a; --line2:#323a4d;
+    --tx:#eef1f7; --tx2:#a3acc0; --tx3:#6f7891;
+    --acc:#5b8cff; --ok:#38d39f; --warn:#ffb545;
+    --ch1:#ff4d5e; --ch2:#31d4e8; --ch3:#ff8fc8;
+    --r:14px;
+    --safeb:env(safe-area-inset-bottom,0px);
+    --safet:env(safe-area-inset-top,0px);
+    --ui:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;overscroll-behavior:none}
+  body{
+    background:var(--bg); color:var(--tx); font-family:var(--ui);
+    font-size:15px; line-height:1.5;
+    padding-bottom:calc(76px + var(--safeb));
+  }
+  .wrap{max-width:760px;margin:0 auto;padding:0 14px}
+  header{
+    position:sticky;top:0;z-index:40;background:rgba(11,13,18,.94);
+    backdrop-filter:blur(12px);border-bottom:1px solid var(--line);
+    padding:calc(12px + var(--safet)) 0 11px;
+  }
+  .hrow{display:flex;align-items:center;gap:10px}
+  .logo{width:30px;height:30px;border-radius:9px;flex:0 0 auto;
+    background:linear-gradient(140deg,var(--ch1),#8b5cf6 55%,var(--ch2));display:grid;place-items:center;font-size:15px}
+  .htitle{font-size:16px;font-weight:700;margin:0;line-height:1.15}
+  .hsub{font-size:11.5px;color:var(--tx3);margin:1px 0 0}
+  .gear{margin-left:auto;background:var(--card2);border:1px solid var(--line2);color:var(--tx2);
+    border-radius:10px;width:34px;height:34px;display:grid;place-items:center;font-size:16px;cursor:pointer;flex:0 0 auto}
+  .chrow{display:flex;gap:7px;margin-top:11px;overflow-x:auto;scrollbar-width:none}
+  .chrow::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:30px;
+    border:1px solid var(--line2);background:var(--card);color:var(--tx2);font-size:12.5px;font-weight:600;cursor:pointer}
+  .chip .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+  .chip[aria-pressed="true"]{color:#fff;background:var(--card2)}
+  .chip[data-ch="bg"][aria-pressed="true"]{box-shadow:0 0 0 1px var(--ch1) inset;border-color:var(--ch1)}
+  .chip[data-ch="gl"][aria-pressed="true"]{box-shadow:0 0 0 1px var(--ch2) inset;border-color:var(--ch2)}
+  .chip[data-ch="gr"][aria-pressed="true"]{box-shadow:0 0 0 1px var(--ch3) inset;border-color:var(--ch3)}
+  .chip[data-ch="bg"] .dot{color:var(--ch1)} .chip[data-ch="gl"] .dot{color:var(--ch2)} .chip[data-ch="gr"] .dot{color:var(--ch3)}
+
+  nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:50;background:rgba(13,16,22,.97);
+    backdrop-filter:blur(14px);border-top:1px solid var(--line);
+    padding:7px 6px calc(7px + var(--safeb));display:flex;justify-content:space-around}
+  nav.tabs button{background:none;border:0;color:var(--tx3);font:inherit;font-size:10.5px;font-weight:600;
+    display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 9px;border-radius:11px;cursor:pointer;flex:1;max-width:95px}
+  nav.tabs button svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  nav.tabs button[aria-selected="true"]{color:var(--tx);background:var(--card2)}
+
+  section.panel{display:none;padding-top:16px}
+  section.panel.on{display:block}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+  .ctitle{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--tx3);margin:0 0 10px}
+  .sechead{font-size:19px;font-weight:700;margin:0 0 3px}
+  .secsub{font-size:13px;color:var(--tx2);margin:0 0 14px}
+  label.fl{display:block;font-size:12px;font-weight:600;color:var(--tx2);margin:0 0 6px}
+  textarea,input,select{width:100%;background:var(--bg2);color:var(--tx);border:1px solid var(--line2);
+    border-radius:10px;padding:11px 12px;font:inherit;font-size:14.5px;outline:none}
+  textarea{min-height:76px;resize:vertical}
+  textarea:focus,input:focus,select:focus{border-color:var(--acc)}
+  select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--tx3) 50%),linear-gradient(135deg,var(--tx3) 50%,transparent 50%);
+    background-position:calc(100% - 17px) 52%,calc(100% - 12px) 52%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:34px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--acc);color:#fff;border:0;
+    border-radius:11px;padding:12px 16px;font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;width:100%}
+  .btn:disabled{opacity:.5}
+  .btn.ghost{background:var(--card2);color:var(--tx);border:1px solid var(--line2)}
+  .btn.sm{padding:8px 12px;font-size:13px;width:auto;border-radius:9px}
+  .modes{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-bottom:12px}
+  .modes button{background:var(--bg2);border:1px solid var(--line2);color:var(--tx2);border-radius:11px;padding:10px 8px;
+    font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;line-height:1.25}
+  .modes button .em{font-size:17px}
+  .modes button[aria-pressed="true"]{color:#fff;border-color:var(--acc);background:rgba(91,140,255,.13)}
+  .out{white-space:pre-wrap;word-break:break-word;background:var(--bg2);border:1px solid var(--line);border-radius:12px;
+    padding:13px;font-size:14px;line-height:1.62;margin-top:12px}
+  .out:empty{display:none}
+  .spin{display:inline-block;width:13px;height:13px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .task{display:flex;align-items:flex-start;gap:11px;padding:11px 0;border-bottom:1px solid var(--line)}
+  .task:last-child{border-bottom:0}
+  .task input{appearance:none;width:21px;height:21px;flex:0 0 auto;margin-top:1px;border:1.8px solid var(--line2);
+    border-radius:6px;background:var(--bg2);cursor:pointer;position:relative;padding:0}
+  .task input:checked{background:var(--ok);border-color:var(--ok)}
+  .task input:checked::after{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid #0b0d12;border-width:0 2.2px 2.2px 0;transform:rotate(45deg)}
+  .task .tx{font-size:14px;flex:1}
+  .task .tx small{display:block;color:var(--tx3);font-size:11.5px;margin-top:2px}
+  .task input:checked + .tx{color:var(--tx3);text-decoration:line-through}
+  .prog{height:5px;background:var(--bg2);border-radius:5px;overflow:hidden;margin-top:4px}
+  .prog i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),var(--ch2));width:0;transition:width .25s}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:9px 7px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--tx3);font-weight:700}
+  td.slot{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+  td .me{display:block;font-size:11px;color:var(--tx3);font-weight:500;margin-top:2px}
+  .tag{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px}
+  .tag.s{background:rgba(255,181,69,.16);color:var(--warn)}
+  .tag.l{background:rgba(91,140,255,.16);color:#8fb0ff}
+  .note{font-size:12.5px;color:var(--tx2);background:var(--card2);border:1px solid var(--line);
+    border-left:3px solid var(--warn);border-radius:9px;padding:11px 12px;margin-top:12px}
+  .note b{color:var(--tx)}
+  .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+  .kpi div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 9px;text-align:center}
+  .kpi b{display:block;font-size:20px;line-height:1.1}
+  .kpi span{font-size:10.5px;color:var(--tx3);font-weight:600;text-transform:uppercase}
+  .saved{background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:11px;margin-bottom:9px}
+  .saved .sm{display:flex;gap:6px;font-size:10.5px;color:var(--tx3);margin-bottom:6px;font-weight:600;text-transform:uppercase}
+  .saved .bd{font-size:13.5px;white-space:pre-wrap;word-break:break-word;max-height:150px;overflow:auto}
+  .empty{text-align:center;color:var(--tx3);font-size:13px;padding:26px 14px}
+  .step{display:flex;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+  .step:last-child{border-bottom:0}
+  .step .n{flex:0 0 auto;width:25px;height:25px;border-radius:8px;background:var(--card2);border:1px solid var(--line2);
+    display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--tx2)}
+  .step h4{margin:2px 0 5px;font-size:14.5px}
+  .step p{margin:0 0 7px;font-size:13.5px;color:var(--tx2);line-height:1.55}
+  code{background:var(--bg2);border:1px solid var(--line2);border-radius:5px;padding:1px 5px;font-size:12.5px;
+    font-family:ui-monospace,monospace;color:#b8d0ff;word-break:break-all}
+  .ban{font-size:12.5px;padding:10px 12px;border-radius:9px;background:rgba(255,181,69,.1);
+    border:1px solid rgba(255,181,69,.3);color:#ffd194;margin-bottom:12px}
+  dialog{border:1px solid var(--line2);background:var(--card);color:var(--tx);border-radius:16px;padding:0;
+    width:min(94vw,440px);max-height:86vh}
+  dialog::backdrop{background:rgba(0,0,0,.65)}
+  .dlg{padding:16px}
+  .ok{color:var(--ok)} .bad{color:var(--ch1)}
+  a{color:#8fb0ff}
+  @media(min-width:560px){.modes{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="hrow">
+      <div class="logo">🎬</div>
+      <div style="min-width:0">
+        <h1 class="htitle">Channel Autopilot</h1>
+        <p class="hsub" id="hsub">—</p>
+      </div>
+      <button class="gear" id="gearBtn" aria-label="Settings">⚙</button>
+    </div>
+    <div class="chrow" id="chrow"></div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="panel on" id="p-today">
+    <h2 class="sechead">Today's run</h2>
+    <p class="secsub" id="todaySub"></p>
+    <div class="kpi">
+      <div><b id="kDay">—</b><span>Day</span></div>
+      <div><b id="kSlot">—</b><span>Next slot</span></div>
+      <div><b id="kDone">0/0</b><span>Done</span></div>
+    </div>
+    <div class="card">
+      <p class="ctitle">Daily checklist</p>
+      <div class="prog"><i id="progBar"></i></div>
+      <div id="tasks" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <p class="ctitle">Log an upload</p>
+      <input type="text" id="logTitle" placeholder="What did you publish?">
+      <div class="row">
+        <select id="logType" style="flex:1;min-width:120px">
+          <option>Short</option><option>Long-form</option><option>Community post</option>
+        </select>
+        <button class="btn sm" id="logBtn">Add</button>
+      </div>
+      <div id="logList" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-create">
+    <h2 class="sechead">Create</h2>
+    <p class="secsub">Pick what you need, type the topic, and it writes it for the selected channel.</p>
+    <div class="card">
+      <div class="modes" id="modes"></div>
+      <label class="fl" for="topic">Topic / what the video is about</label>
+      <textarea id="topic" placeholder="e.g. new COD Mobile season update — best 3 guns to use"></textarea>
+      <label class="fl" for="lang" style="margin-top:11px">Language</label>
+      <select id="lang">
+        <option value="English">English</option>
+        <option value="Sinhala">Sinhala (සිංහල)</option>
+        <option value="Sinhala + English mixed (natural Sri Lankan creator style)">Sinhala + English mix</option>
+      </select>
+      <button class="btn" id="genBtn" style="margin-top:13px">Generate</button>
+      <div class="out" id="out"></div>
+      <div class="row" id="outActions" style="display:none">
+        <button class="btn ghost sm" id="copyBtn">Copy</button>
+        <button class="btn ghost sm" id="saveBtn">Save</button>
+        <button class="btn ghost sm" id="againBtn">Regenerate</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-times">
+    <h2 class="sechead">Posting times</h2>
+    <p class="secsub">Audience local time, plus what that is on your own clock.</p>
+    <div class="card">
+      <label class="fl" for="tz">Where most of this channel's viewers are</label>
+      <select id="tz"></select>
+      <label class="fl" for="mytz" style="margin-top:11px">Where you are</label>
+      <select id="mytz"></select>
+    </div>
+    <div class="card">
+      <p class="ctitle" id="schedTitle">Weekly plan</p>
+      <table><thead><tr><th>Day</th><th>Format</th><th>Slot</th></tr></thead><tbody id="schedBody"></tbody></table>
+    </div>
+    <div class="note"><b>Honest caveat:</b> YouTube says publish time doesn't change a normal video's long-term performance much. Timing mostly helps the first-hour push, which matters most for Shorts. Use these for 3–4 weeks, then replace them with YouTube Studio → Analytics → Audience → "When your viewers are on YouTube".</div>
+  </section>
+
+  <section class="panel" id="p-saved">
+    <h2 class="sechead">Saved</h2>
+    <p class="secsub">Everything you kept, newest first.</p>
+    <div id="savedList"></div>
+  </section>
+
+  <section class="panel" id="p-auto">
+    <h2 class="sechead">Automation</h2>
+    <p class="secsub">Making uploads happen without you pressing the button.</p>
+    <div class="ban">⚠️ YouTube's <b>inauthentic content</b> policy demonetises channels filled with mass-produced, template-looking videos. Automate the boring parts. Keep your voice, gameplay and opinion in the video itself.</div>
+    <div class="card">
+      <p class="ctitle">Stage 1 — auto-upload</p>
+      <div class="step"><div class="n">1</div><div><h4>YouTube API access</h4>
+        <p>console.cloud.google.com → new project → enable <code>YouTube Data API v3</code> → Credentials → OAuth client ID (Desktop app). Add yourself as a Test user.</p>
+        <p>Scope: <code>youtube.upload</code>. Missing it is the #1 cause of a 403.</p></div></div>
+      <div class="step"><div class="n">2</div><div><h4>Quota ceiling</h4>
+        <p>10,000 units/day, 1,600 per upload — about <b>6 uploads a day</b> across all channels.</p></div></div>
+      <div class="step"><div class="n">3</div><div><h4>Run n8n</h4>
+        <p>n8n Cloud free trial, or self-host with <code>npx n8n</code> / Docker on an always-on machine. Add a YouTube credential per channel.</p></div></div>
+      <div class="step"><div class="n">4</div><div><h4>Import the two workflows</h4>
+        <p>Workflow menu → Import from File. Workflow 1 watches a Drive folder and uploads at your slot. Workflow 2 emails you five video ideas at 8am.</p>
+        <p>Your whole job becomes: drop the finished MP4 into one Drive folder.</p></div></div>
+      <div class="step"><div class="n">5</div><div><h4>Editing assists</h4>
+        <p>Opus Clip for long video → captioned Shorts with auto-reframe. Descript or Submagic for subtitles and silence removal.</p></div></div>
+      <div class="step"><div class="n">6</div><div><h4>Faceless — new channel only</h4>
+        <p>If you want fully hands-off, start a fourth channel for it. Don't test it on BloodyGamer or Glimpse AI. Tick YouTube's altered/synthetic content disclosure when the result is realistic AI.</p></div></div>
+    </div>
+  </section>
+
+  <p style="text-align:center;font-size:11.5px;color:var(--tx3);padding:10px 0 20px" id="foot"></p>
+</main>
+
+<nav class="tabs" id="tabbar"></nav>
+
+<dialog id="settings"><div class="dlg">
+  <h3 style="margin:0 0 4px;font-size:17px">Settings</h3>
+  <p style="font-size:12.5px;color:var(--tx2);margin:0 0 14px">The key is stored only on this phone and is sent straight to the AI provider. Nothing else leaves the app.</p>
+  <label class="fl" for="apiKey">Anthropic API key</label>
+  <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off">
+  <p style="font-size:11.5px;color:var(--tx3);margin:7px 0 0">Get one at <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>. Without a key, everything except Create still works.</p>
+  <label class="fl" for="model" style="margin-top:13px">Model</label>
+  <select id="model">
+    <option value="claude-sonnet-5-5">Sonnet — fast, cheap</option>
+    <option value="claude-opus-5">Opus — strongest</option>
+    <option value="claude-haiku-5-5">Haiku — cheapest</option>
+  </select>
+  <div class="row">
+    <button class="btn ghost sm" id="testBtn">Test key</button>
+    <button class="btn ghost sm" id="wipeBtn">Clear all data</button>
+  </div>
+  <p id="testOut" style="font-size:12.5px;margin:9px 0 0"></p>
+  <button class="btn" id="closeSettings" style="margin-top:14px">Done</button>
+</div></dialog>
+
+<script>
+(function(){
+"use strict";
+
+var CH = {
+  bg:{name:"BloodyGamer", handle:"@BloodyGamerLK",
+    niche:"mobile gaming, mainly Call of Duty Mobile — gameplay, loadouts, tips, season updates, settings",
+    audience:"mobile gaming players, mostly Sri Lanka plus global COD Mobile community, 13-28",
+    voice:"high energy, fast, gamer slang, confident, hype"},
+  gl:{name:"Glimpse AI", handle:"@GlimpseAILK",
+    niche:"AI tools and tutorials — tool reviews, step-by-step how-tos, AI news, practical use cases",
+    audience:"global AI-curious viewers plus Sinhala-speaking Sri Lankan audience, students, freelancers, 18-40",
+    voice:"clear, useful, teacher-like but punchy, no fluff, shows the screen"},
+  gr:{name:"GRWM", handle:"@ruvinitharanga1690",
+    niche:"get-ready-with-me, grooming, outfit and routine videos",
+    audience:"lifestyle viewers who like routine and style content, 16-30",
+    voice:"warm, personal, chatty, aesthetic, calm"}
+};
+var chKey="bg", mode="titles";
+
+var MODES=[
+  {k:"titles",em:"✍️",label:"Titles"},{k:"ideas",em:"💡",label:"Ideas"},
+  {k:"script",em:"📝",label:"Script"},{k:"edit",em:"✂️",label:"Edit plan"},
+  {k:"kit",em:"📦",label:"Publish kit"},{k:"face",em:"🤖",label:"Faceless"}
+];
+
+function prompt_for(m,ch,topic,lang){
+  var base="You are the production assistant for a YouTube channel.\nCHANNEL: "+ch.name+" ("+ch.handle+")\nNICHE: "+ch.niche+
+    "\nAUDIENCE: "+ch.audience+"\nTONE: "+ch.voice+"\nOUTPUT LANGUAGE: "+lang+"\nTOPIC: "+topic+
+    "\n\nRules: plain text only, no markdown symbols. Simple numbered or dashed lines. Specific to the topic, never generic. No preamble.\n\n";
+  var task={
+    titles:"Write 10 YouTube title options.\nMix hook types: curiosity gap, number/list, result promise, mistake/warning, versus, 'nobody tells you', timely-news angle.\nEach under 60 characters, keyword front-loaded.\nFormat: <title>  |  <3-6 word reason it earns the click>\nFinal line: BEST PICK: <title> — <why>",
+    ideas:"Give 8 video ideas for this topic area.\nFor each: one-line idea, the exact opening hook sentence to say out loud, the format (Short or long-form), and why it works right now.\nRank most to least promising. Number them.",
+    script:"Write a full video script.\nStructure: HOOK (first 5 seconds, exact words), SETUP (why they should care, 15 sec), BODY in beats with rough timestamps, CTA (natural, not begging).\nWrite spoken words, not stage directions, except short bracketed visual notes.\nShort = 45 seconds. Long-form = 6-8 minutes. Say which you wrote at the top.",
+    edit:"Write a cut-by-cut edit plan.\nList: timestamp, what is on screen, the cut or transition, text overlay words, sound cue.\nKeep the first 3 seconds visually loud. Mark where to cut dead air.\nThen THUMBNAIL: 3 options with exact 3-4 words of overlay text and what the image shows.\nThen 3 timestamps that would make good Shorts clips.",
+    kit:"Write the full publish kit.\n1) DESCRIPTION — first two lines work as a search snippet with the main keyword, then a short paragraph, then chapter placeholders, then links.\n2) TAGS — 15 comma-separated, broad and long-tail.\n3) HASHTAGS — 3 for the title area.\n4) PINNED COMMENT — one line that invites a reply.\n5) SHORTS CAPTION — under 100 characters.",
+    face:"Plan this as a faceless video needing no camera.\n1) Voiceover script in numbered scenes of 1-2 sentences.\n2) For every scene, the exact image or video generation prompt.\n3) Music mood. 4) On-screen text per scene.\n5) One line on what original insight this adds, since YouTube demonetises template-feeling mass-produced content."
+  }[m];
+  return base+task;
+}
+
+var TASKS={
+  bg:[["Check COD Mobile news","patch notes, new season, meta shifts"],["Record or clip gameplay","aim for one strong moment"],
+      ["Post 1 Short","the highest-energy 30 seconds you have"],["Reply to 10 comments","first hour matters most"],
+      ["Write tomorrow's title","before you film, not after"],["Check yesterday's CTR","Studio → Content → Impressions CTR"]],
+  gl:[["Scan AI launches","new tools, big model updates"],["Pick one tool to demo","screen recording beats talking"],
+      ["Post 1 Short or tutorial","show the result in 3 seconds"],["Reply to 10 comments","answer the 'how' questions"],
+      ["Update description keywords","search traffic lives here"],["Check retention graph","find where people leave"]],
+  gr:[["Plan today's look or routine","decide before you film"],["Film the GRWM","natural light, one take"],
+      ["Post 1 Short","hook on the transformation"],["Reply to 10 comments","ask them what to do next"],
+      ["Save 3 thumbnail frames","while you still have the setup"],["Check which Short held longest","copy that pacing"]]
+};
+
+var ZONES=[{label:"Sri Lanka (Colombo)",off:5.5},{label:"UAE / Gulf (Abu Dhabi)",off:4},{label:"India",off:5.5},
+  {label:"United Kingdom",off:0},{label:"US East Coast",off:-5},{label:"US West Coast",off:-8}];
+
+var PLANS={
+  bg:[["Mon","Short","19:00-21:00"],["Tue","Short","19:00-21:00"],["Wed","Long-form","15:00-17:00"],
+      ["Thu","Short","19:00-21:00"],["Fri","Short","19:00-22:00"],["Sat","Long-form","15:00-18:00"],["Sun","Short","13:00-16:00"]],
+  gl:[["Mon","Short","18:00-20:00"],["Tue","Long-form","14:00-16:00"],["Wed","Short","18:00-20:00"],
+      ["Thu","Long-form","14:00-16:00"],["Fri","Short","18:00-21:00"],["Sat","—","rest / batch record"],["Sun","Long-form","10:00-12:00"]],
+  gr:[["Mon","Short","18:00-20:00"],["Tue","Short","18:00-20:00"],["Wed","—","rest / plan looks"],
+      ["Thu","Short","18:00-20:00"],["Fri","Short","18:00-21:00"],["Sat","Long-form","14:00-17:00"],["Sun","Long-form","12:00-15:00"]]
+};
+var DAYS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+
+/* storage */
+var KEY="autopilot.v1";
+var S={check:{},log:[],saved:[],apiKey:"",model:"claude-sonnet-5-5",tz:0,mytz:1};
+function load(){
+  try{ var raw=localStorage.getItem(KEY); if(raw){ var p=JSON.parse(raw); for(var k in p) if(p[k]!=null) S[k]=p[k]; } }
+  catch(e){}
+}
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){} }
+load();
+
+function $(id){return document.getElementById(id);}
+function el(t,c,x){var e=document.createElement(t); if(c)e.className=c; if(x!=null)e.textContent=x; return e;}
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function stamp(){var d=new Date();return d.toLocaleDateString(undefined,{day:"numeric",month:"short"})+" "+d.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"});}
+
+function shiftRange(range,fromOff,toOff){
+  var m=/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(range); if(!m) return null;
+  var diff=toOff-fromOff;
+  function one(h,mi){var t=h*60+mi+diff*60,d=0;
+    while(t<0){t+=1440;d--;} while(t>=1440){t-=1440;d++;}
+    return{s:String(Math.floor(t/60)).padStart(2,"0")+":"+String(Math.round(t%60)).padStart(2,"0"),d:d};}
+  var a=one(+m[1],+m[2]),b=one(+m[3],+m[4]);
+  return a.s+"-"+b.s+(a.d<0?" (prev day)":a.d>0?" (next day)":"");
+}
+
+/* render */
+function renderChips(){
+  var row=$("chrow"); row.textContent="";
+  Object.keys(CH).forEach(function(k){
+    var b=el("button","chip"); b.dataset.ch=k;
+    b.setAttribute("aria-pressed",k===chKey?"true":"false");
+    b.appendChild(el("span","dot")); b.appendChild(el("span",null,CH[k].name));
+    b.onclick=function(){chKey=k;renderAll();};
+    row.appendChild(b);
+  });
+  $("hsub").textContent=CH[chKey].handle;
+  $("todaySub").textContent="Plan for "+CH[chKey].name+" — "+new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});
+  $("schedTitle").textContent="Weekly plan — "+CH[chKey].name;
+  $("foot").textContent=CH[chKey].name+" · "+CH[chKey].handle;
+}
+function renderToday(){
+  var dk=todayKey(); var st=(S.check[dk]&&S.check[dk][chKey])||{};
+  var list=TASKS[chKey],box=$("tasks"),done=0; box.textContent="";
+  list.forEach(function(t,i){
+    var w=el("div","task"),cb=el("input"); cb.type="checkbox"; cb.checked=!!st[i]; if(st[i])done++;
+    cb.onchange=function(){
+      if(!S.check[dk])S.check[dk]={}; if(!S.check[dk][chKey])S.check[dk][chKey]={};
+      S.check[dk][chKey][i]=cb.checked;
+      var ks=Object.keys(S.check); if(ks.length>30){ks.sort().slice(0,ks.length-30).forEach(function(k){delete S.check[k];});}
+      save(); renderToday();
+    };
+    var tx=el("div","tx"); tx.appendChild(document.createTextNode(t[0])); tx.appendChild(el("small",null,t[1]));
+    w.appendChild(cb); w.appendChild(tx); box.appendChild(w);
+  });
+  $("progBar").style.width=Math.round(done/list.length*100)+"%";
+  $("kDone").textContent=done+"/"+list.length;
+  var dn=DAYS[new Date().getDay()]; $("kDay").textContent=dn;
+  var plan=PLANS[chKey].filter(function(r){return r[0]===dn;})[0];
+  var conv=plan?shiftRange(plan[2],ZONES[S.tz].off,ZONES[S.mytz].off):null;
+  $("kSlot").textContent=conv?conv.split("-")[0]:"—";
+  var ll=$("logList"); ll.textContent="";
+  var mine=S.log.filter(function(x){return x.ch===chKey;}).slice(0,8);
+  if(!mine.length){ll.appendChild(el("div","empty","Nothing logged yet."));return;}
+  mine.forEach(function(x){
+    var d=el("div","saved"),sm=el("div","sm");
+    sm.appendChild(el("span",null,x.type)); sm.appendChild(el("span",null,"·")); sm.appendChild(el("span",null,x.when));
+    d.appendChild(sm); d.appendChild(el("div","bd",x.title)); ll.appendChild(d);
+  });
+}
+function renderZones(){
+  [["tz","tz"],["mytz","mytz"]].forEach(function(p){
+    var sel=$(p[0]);
+    if(!sel.options.length){ ZONES.forEach(function(z){var o=document.createElement("option");o.textContent=z.label;sel.appendChild(o);}); }
+    sel.selectedIndex=S[p[1]];
+    sel.onchange=function(){S[p[1]]=sel.selectedIndex;save();renderSchedule();renderToday();};
+  });
+}
+function renderSchedule(){
+  var b=$("schedBody"); b.textContent="";
+  PLANS[chKey].forEach(function(r){
+    var tr=document.createElement("tr");
+    tr.appendChild(el("td",null,r[0]));
+    var t2=el("td");
+    if(r[1]==="Short")t2.appendChild(el("span","tag s","SHORT"));
+    else if(r[1]==="Long-form")t2.appendChild(el("span","tag l","LONG"));
+    else t2.appendChild(el("span",null,"—"));
+    tr.appendChild(t2);
+    var t3=el("td","slot"); t3.appendChild(document.createTextNode(r[2]));
+    var conv=shiftRange(r[2],ZONES[S.tz].off,ZONES[S.mytz].off);
+    if(conv)t3.appendChild(el("span","me","your time: "+conv));
+    tr.appendChild(t3); b.appendChild(tr);
+  });
+}
+function renderSaved(){
+  var box=$("savedList"); box.textContent="";
+  if(!S.saved.length){box.appendChild(el("div","empty","Nothing saved yet."));return;}
+  S.saved.forEach(function(x,i){
+    var d=el("div","saved"),sm=el("div","sm");
+    [CH[x.ch]?CH[x.ch].name:x.ch,"·",x.mode,"·",x.when].forEach(function(s){sm.appendChild(el("span",null,s));});
+    d.appendChild(sm); d.appendChild(el("div","bd",x.text));
+    var row=el("div","row");
+    var cp=el("button","btn ghost sm","Copy"); cp.onclick=function(){copy(x.text,cp);};
+    var rm=el("button","btn ghost sm","Delete"); rm.onclick=function(){S.saved.splice(i,1);save();renderSaved();};
+    row.appendChild(cp); row.appendChild(rm); d.appendChild(row); box.appendChild(d);
+  });
+}
+function renderModes(){
+  var box=$("modes");
+  if(box.children.length){
+    Array.prototype.forEach.call(box.children,function(b){b.setAttribute("aria-pressed",b.dataset.m===mode?"true":"false");});
+    return;
+  }
+  MODES.forEach(function(m){
+    var b=el("button"); b.dataset.m=m.k; b.setAttribute("aria-pressed",m.k===mode?"true":"false");
+    b.appendChild(el("span","em",m.em)); b.appendChild(el("span",null,m.label));
+    b.onclick=function(){mode=m.k;renderModes();};
+    box.appendChild(b);
+  });
+}
+function renderAll(){renderChips();renderZones();renderToday();renderSchedule();renderSaved();renderModes();}
+
+/* tabs */
+var TABS=[{id:"today",label:"Today",d:"M3 11l9-8 9 8M5 10v10h14V10"},
+  {id:"create",label:"Create",d:"M12 5v14M5 12h14"},
+  {id:"times",label:"Times",d:"M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2"},
+  {id:"saved",label:"Saved",d:"M6 3h12v18l-6-5-6 5V3z"},
+  {id:"auto",label:"Auto",d:"M4 7h16M4 12h16M4 17h10"}];
+TABS.forEach(function(t,i){
+  var b=el("button"); b.dataset.t=t.id; b.setAttribute("aria-selected",i===0?"true":"false");
+  b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+t.d+'"/></svg>';
+  b.appendChild(el("span",null,t.label));
+  b.onclick=function(){go(t.id);};
+  $("tabbar").appendChild(b);
+});
+function go(id){
+  TABS.forEach(function(t){$("p-"+t.id).classList.toggle("on",t.id===id);});
+  Array.prototype.forEach.call($("tabbar").children,function(b){b.setAttribute("aria-selected",b.dataset.t===id?"true":"false");});
+  window.scrollTo(0,0);
+}
+
+/* AI */
+function askAI(text, maxTokens){
+  if(!S.apiKey) return Promise.reject({kind:"nokey"});
+  return fetch("https://api.anthropic.com/v1/messages",{
+    method:"POST",
+    headers:{
+      "content-type":"application/json",
+      "x-api-key":S.apiKey,
+      "anthropic-version":"2023-06-01",
+      "anthropic-dangerous-direct-browser-access":"true"
+    },
+    body:JSON.stringify({model:S.model,max_tokens:maxTokens||1600,messages:[{role:"user",content:text}]})
+  }).then(function(r){
+    return r.json().then(function(j){
+      if(!r.ok){
+        var msg=(j&&j.error&&j.error.message)||("HTTP "+r.status);
+        throw {kind:r.status===401?"badkey":r.status===429?"rate":"api",msg:msg};
+      }
+      return (j.content&&j.content[0]&&j.content[0].text)||"";
+    });
+  });
+}
+
+var busy=false,lastText="";
+function generate(){
+  if(busy) return;
+  var topic=$("topic").value.trim();
+  if(!topic){$("topic").focus();return;}
+  var out=$("out"),btn=$("genBtn");
+  busy=true; btn.disabled=true; btn.textContent="";
+  btn.appendChild(el("span","spin")); btn.appendChild(document.createTextNode(" Writing…"));
+  out.textContent="Thinking…"; $("outActions").style.display="none";
+  askAI(prompt_for(mode,CH[chKey],topic,$("lang").value)).then(function(t){
+    lastText=t; out.textContent=t; $("outActions").style.display="flex";
+  }).catch(function(e){
+    out.textContent =
+      e.kind==="nokey"  ? "Add your Anthropic API key in Settings (the ⚙ at the top right) to use Create. Everything else in the app works without it." :
+      e.kind==="badkey" ? "That API key was rejected. Check it in Settings." :
+      e.kind==="rate"   ? "Rate limited. Wait a minute and tap Generate again." :
+      e.msg             ? "The AI call failed: "+e.msg :
+                          "Couldn't reach the AI. Check your internet and try again.";
+  }).then(function(){
+    busy=false; btn.disabled=false; btn.textContent="Generate";
+  });
+}
+function copy(text,btn){
+  var done=function(){var o=btn.textContent;btn.textContent="Copied";setTimeout(function(){btn.textContent=o;},1400);};
+  try{ navigator.clipboard.writeText(text).then(done,function(){btn.textContent="Select & copy";}); }
+  catch(e){ btn.textContent="Select & copy"; }
+}
+
+/* settings */
+var dlg=$("settings");
+$("gearBtn").onclick=function(){
+  $("apiKey").value=S.apiKey; $("model").value=S.model; $("testOut").textContent="";
+  dlg.showModal();
+};
+$("closeSettings").onclick=function(){
+  S.apiKey=$("apiKey").value.trim(); S.model=$("model").value; save(); dlg.close();
+};
+$("testBtn").onclick=function(){
+  S.apiKey=$("apiKey").value.trim(); S.model=$("model").value; save();
+  var o=$("testOut"); o.className=""; o.textContent="Testing…";
+  askAI("Reply with the single word: ready",16).then(function(){
+    o.className="ok"; o.textContent="✓ Key works.";
+  }).catch(function(e){
+    o.className="bad";
+    o.textContent = e.kind==="nokey" ? "Paste a key first." :
+                    e.kind==="badkey" ? "✗ Key rejected." :
+                    "✗ "+(e.msg||"Could not reach the API.");
+  });
+};
+$("wipeBtn").onclick=function(){
+  if($("wipeBtn").dataset.armed){
+    try{localStorage.removeItem(KEY);}catch(e){}
+    S={check:{},log:[],saved:[],apiKey:"",model:"claude-sonnet-5-5",tz:0,mytz:1};
+    $("apiKey").value=""; renderAll(); dlg.close();
+    return;
+  }
+  $("wipeBtn").dataset.armed="1"; $("wipeBtn").textContent="Tap again to erase";
+  setTimeout(function(){delete $("wipeBtn").dataset.armed;$("wipeBtn").textContent="Clear all data";},4000);
+};
+
+$("genBtn").onclick=generate;
+$("againBtn").onclick=generate;
+$("copyBtn").onclick=function(){copy(lastText,$("copyBtn"));};
+$("saveBtn").onclick=function(){
+  if(!lastText)return;
+  S.saved.unshift({ch:chKey,mode:mode,text:lastText,when:stamp()});
+  if(S.saved.length>80)S.saved.length=80;
+  save(); renderSaved();
+  var b=$("saveBtn"); b.textContent="Saved ✓"; setTimeout(function(){b.textContent="Save";},1400);
+};
+$("logBtn").onclick=function(){
+  var t=$("logTitle").value.trim(); if(!t){$("logTitle").focus();return;}
+  S.log.unshift({ch:chKey,title:t,type:$("logType").value,when:stamp()});
+  if(S.log.length>150)S.log.length=150;
+  save(); $("logTitle").value=""; renderToday();
+};
+
+renderAll();
+})();
+</script>
+</body>
+</html>
