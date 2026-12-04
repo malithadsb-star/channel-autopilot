@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Channel Autopilot</title>
+<style>
+  :root{
+    --bg:#0b0d12; --bg2:#12151d; --card:#171b25; --card2:#1d222e; --card3:#232a38;
+    --line:#262c3a; --line2:#343c4f;
+    --tx:#f0f3f9; --tx2:#aab3c7; --tx3:#737d95;
+    --acc:#5b8cff; --acc2:#8b5cf6; --ok:#38d39f; --warn:#ffb545; --hot:#ff4d5e;
+    --safeb:env(safe-area-inset-bottom,0px); --safet:env(safe-area-inset-top,0px);
+    --ui:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;overscroll-behavior-y:none}
+  body{background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:16px;line-height:1.5;
+    padding-bottom:calc(84px + var(--safeb))}
+  .wrap{max-width:720px;margin:0 auto;padding:0 16px}
+  h1,h2,h3,h4{margin:0}
+
+  header{position:sticky;top:0;z-index:40;background:rgba(11,13,18,.95);backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);padding:calc(10px + var(--safet)) 0 10px}
+  .hrow{display:flex;align-items:center;gap:10px}
+  .chanbtn{display:flex;align-items:center;gap:9px;background:var(--card);border:1px solid var(--line2);
+    border-radius:30px;padding:7px 14px 7px 9px;cursor:pointer;color:var(--tx);font:inherit;font-size:15px;
+    font-weight:600;min-width:0;flex:1;text-align:left}
+  .av{width:28px;height:28px;border-radius:9px;flex:0 0 auto;display:grid;place-items:center;
+    font-size:13px;font-weight:700;color:#0b0d12}
+  .chanbtn .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  .chev{color:var(--tx3);font-size:12px;flex:0 0 auto}
+  .gear{background:var(--card);border:1px solid var(--line2);color:var(--tx2);border-radius:12px;
+    width:42px;height:42px;display:grid;place-items:center;font-size:18px;cursor:pointer;flex:0 0 auto}
+
+  nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:50;background:rgba(13,16,22,.98);
+    backdrop-filter:blur(16px);border-top:1px solid var(--line);
+    padding:8px 6px calc(8px + var(--safeb));display:flex;justify-content:space-around}
+  nav.tabs button{background:none;border:0;color:var(--tx3);font:inherit;font-size:11px;font-weight:600;
+    display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 10px;border-radius:13px;
+    cursor:pointer;flex:1;max-width:100px}
+  nav.tabs button svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.9;
+    stroke-linecap:round;stroke-linejoin:round}
+  nav.tabs button[aria-selected="true"]{color:var(--tx);background:var(--card2)}
+
+  section.panel{display:none;padding-top:18px}
+  section.panel.on{display:block}
+  .sechead{font-size:23px;font-weight:700;margin-bottom:4px;letter-spacing:-.02em}
+  .secsub{font-size:14.5px;color:var(--tx2);margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:17px;padding:16px;margin-bottom:13px}
+  .ctitle{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--tx3);margin-bottom:12px}
+
+  label.fl{display:block;font-size:13.5px;font-weight:600;color:var(--tx2);margin-bottom:7px}
+  textarea,input,select{width:100%;background:var(--bg2);color:var(--tx);border:1.5px solid var(--line2);
+    border-radius:12px;padding:13px 14px;font:inherit;font-size:16px;outline:none}
+  textarea{min-height:92px;resize:vertical}
+  textarea:focus,input:focus,select:focus{border-color:var(--acc)}
+  select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--tx3) 50%),linear-gradient(135deg,var(--tx3) 50%,transparent 50%);
+    background-position:calc(100% - 18px) 53%,calc(100% - 13px) 53%;background-size:6px 6px,6px 6px;
+    background-repeat:no-repeat;padding-right:38px}
+  .hint{font-size:12.5px;color:var(--tx3);margin-top:6px}
+
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--acc);color:#fff;
+    border:0;border-radius:14px;padding:15px 18px;font:inherit;font-size:16px;font-weight:650;
+    cursor:pointer;width:100%}
+  .btn:disabled{opacity:.5}
+  .btn.ghost{background:var(--card2);color:var(--tx);border:1.5px solid var(--line2)}
+  .btn.sm{padding:10px 14px;font-size:14px;width:auto;border-radius:11px}
+  .btn.danger{background:transparent;color:var(--hot);border:1.5px solid rgba(255,77,94,.4)}
+  .row{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+
+  /* big action */
+  .hero{background:linear-gradient(145deg,#1b2440,#191d2b);border:1px solid var(--line2);
+    border-radius:20px;padding:18px;margin-bottom:13px}
+  .hero .lbl{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#8fb0ff}
+  .hero h3{font-size:19px;margin:7px 0 3px;letter-spacing:-.01em}
+  .hero p{font-size:14px;color:var(--tx2);margin:0 0 15px}
+  .slotbig{font-size:34px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .slotsub{font-size:13px;color:var(--tx3);margin-top:2px}
+
+  /* tools */
+  .grp{font-size:13px;font-weight:700;color:var(--tx2);margin:20px 0 10px;display:flex;align-items:center;gap:8px}
+  .grp::after{content:"";flex:1;height:1px;background:var(--line)}
+  .tools{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  .tool{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;
+    cursor:pointer;text-align:left;color:var(--tx);font:inherit;display:flex;flex-direction:column;gap:5px}
+  .tool:active{background:var(--card2)}
+  .tool .ic{font-size:23px;line-height:1}
+  .tool .nm{font-size:14.5px;font-weight:650;line-height:1.25}
+  .tool .hn{font-size:12px;color:var(--tx3);line-height:1.35}
+
+  /* checklist */
+  .task{display:flex;align-items:flex-start;gap:13px;padding:13px 0;border-bottom:1px solid var(--line)}
+  .task:last-child{border-bottom:0}
+  .task input{appearance:none;width:24px;height:24px;flex:0 0 auto;margin:1px 0 0;border:2px solid var(--line2);
+    border-radius:8px;background:var(--bg2);cursor:pointer;position:relative;padding:0}
+  .task input:checked{background:var(--ok);border-color:var(--ok)}
+  .task input:checked::after{content:"";position:absolute;left:7px;top:2px;width:6px;height:12px;
+    border:solid #0b0d12;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+  .task .tx{font-size:15px;flex:1}
+  .task input:checked + .tx{color:var(--tx3);text-decoration:line-through}
+  .prog{height:6px;background:var(--bg2);border-radius:6px;overflow:hidden;margin-bottom:6px}
+  .prog i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),#31d4e8);width:0;transition:width .3s}
+
+  /* output */
+  .out{white-space:pre-wrap;word-break:break-word;background:var(--bg2);border:1px solid var(--line);
+    border-radius:14px;padding:15px;font-size:15px;line-height:1.65;margin-top:14px}
+  .out:empty{display:none}
+  .spin{display:inline-block;width:15px;height:15px;border:2.5px solid rgba(255,255,255,.3);
+    border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  /* schedule */
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--tx3);font-weight:700}
+  td.slot{font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap}
+  td .me{display:block;font-size:12px;color:var(--tx3);font-weight:500;margin-top:3px}
+  .tag{display:inline-block;font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:6px}
+  .tag.s{background:rgba(255,181,69,.16);color:var(--warn)}
+  .tag.l{background:rgba(91,140,255,.18);color:#8fb0ff}
+
+  .note{font-size:13.5px;color:var(--tx2);background:var(--card2);border:1px solid var(--line);
+    border-left:3px solid var(--warn);border-radius:11px;padding:13px 14px;margin-top:13px}
+  .note b{color:var(--tx)}
+  .empty{text-align:center;color:var(--tx3);font-size:14.5px;padding:34px 18px}
+  .saved{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:13px;margin-bottom:10px}
+  .saved .sm{display:flex;gap:7px;flex-wrap:wrap;font-size:11px;color:var(--tx3);margin-bottom:7px;
+    font-weight:650;text-transform:uppercase;letter-spacing:.04em}
+  .saved .bd{font-size:14.5px;white-space:pre-wrap;word-break:break-word;max-height:170px;overflow:auto;line-height:1.6}
+
+  /* channel rows */
+  .chrow{display:flex;align-items:center;gap:12px;padding:14px;background:var(--card);
+    border:1px solid var(--line);border-radius:15px;margin-bottom:10px;cursor:pointer}
+  .chrow .meta{flex:1;min-width:0}
+  .chrow .t{font-size:15.5px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chrow .s{font-size:12.5px;color:var(--tx3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+  .chrow.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+
+  dialog{border:1px solid var(--line2);background:var(--card);color:var(--tx);border-radius:20px;padding:0;
+    width:min(94vw,520px);max-height:88vh;overflow:auto}
+  dialog::backdrop{background:rgba(0,0,0,.72)}
+  .dlg{padding:20px}
+  .dlg h3{font-size:19px;margin-bottom:4px}
+  .dlg .sub{font-size:13.5px;color:var(--tx2);margin-bottom:16px}
+  .fld{margin-bottom:14px}
+  .ok{color:var(--ok)} .bad{color:var(--hot)}
+  a{color:#8fb0ff}
+  .pillrow{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+  .pill{background:var(--card2);border:1.5px solid var(--line2);color:var(--tx2);border-radius:10px;
+    padding:9px 13px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+  .pill[aria-pressed="true"]{color:#fff;border-color:var(--acc);background:rgba(91,140,255,.16)}
+  @media(min-width:620px){.tools{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+
+<header><div class="wrap"><div class="hrow">
+  <button class="chanbtn" id="chanBtn">
+    <span class="av" id="chanAv">?</span>
+    <span class="nm" id="chanNm">No channel yet</span>
+    <span class="chev">▼</span>
+  </button>
+  <button class="gear" id="gearBtn" aria-label="Settings">⚙</button>
+</div></div></header>
+
+<main class="wrap">
+
+  <!-- HOME -->
+  <section class="panel on" id="p-home">
+    <div id="onboard"></div>
+    <div id="homeBody"></div>
+  </section>
+
+  <!-- TOOLS -->
+  <section class="panel" id="p-tools">
+    <h2 class="sechead">Tools</h2>
+    <p class="secsub">Everything here writes for the channel selected at the top.</p>
+    <div id="toolList"></div>
+  </section>
+
+  <!-- PLAN -->
+  <section class="panel" id="p-plan">
+    <h2 class="sechead">Channels &amp; plan</h2>
+    <p class="secsub">Add any channel you run. Everything in the app adapts to it.</p>
+    <div id="chanList"></div>
+    <button class="btn" id="addChanBtn" style="margin-bottom:18px">＋ Add a channel</button>
+    <div id="planBody"></div>
+  </section>
+
+  <!-- SAVED -->
+  <section class="panel" id="p-saved">
+    <h2 class="sechead">Saved</h2>
+    <p class="secsub">Everything you kept, newest first.</p>
+    <div id="savedList"></div>
+  </section>
+</main>
+
+<nav class="tabs" id="tabbar"></nav>
+
+<!-- tool dialog -->
+<dialog id="toolDlg"><div class="dlg">
+  <h3 id="tdTitle">Tool</h3>
+  <p class="sub" id="tdSub"></p>
+  <div class="fld">
+    <label class="fl" id="tdLabel" for="tdInput">Details</label>
+    <textarea id="tdInput"></textarea>
+    <p class="hint" id="tdHint"></p>
+  </div>
+  <div class="fld">
+    <label class="fl" for="tdLang">Language</label>
+    <select id="tdLang"></select>
+  </div>
+  <button class="btn" id="tdGo">Generate</button>
+  <div class="out" id="tdOut"></div>
+  <div class="row" id="tdActions" style="display:none">
+    <button class="btn ghost sm" id="tdCopy">Copy</button>
+    <button class="btn ghost sm" id="tdSave">Save</button>
+    <button class="btn ghost sm" id="tdAgain">Again</button>
+  </div>
+  <button class="btn ghost" id="tdClose" style="margin-top:12px">Close</button>
+</div></dialog>
+
+<!-- channel dialog -->
+<dialog id="chanDlg"><div class="dlg">
+  <h3 id="cdTitle">Add a channel</h3>
+  <p class="sub">The more you fill in, the better everything it writes will fit.</p>
+  <div class="fld"><label class="fl" for="cdName">Channel name</label>
+    <input type="text" id="cdName" placeholder="e.g. Groomed by D"></div>
+  <div class="fld"><label class="fl" for="cdHandle">Handle</label>
+    <input type="text" id="cdHandle" placeholder="@yourhandle"></div>
+  <div class="fld"><label class="fl" for="cdNiche">What is the channel about?</label>
+    <textarea id="cdNiche" placeholder="e.g. men's get-ready-with-me, grooming routines, outfit picks"></textarea></div>
+  <div class="fld"><label class="fl" for="cdAud">Who watches it?</label>
+    <textarea id="cdAud" placeholder="e.g. guys 18-30 in Sri Lanka and the Gulf who want to look sharper"></textarea></div>
+  <div class="fld"><label class="fl" for="cdVoice">How do you talk on camera?</label>
+    <input type="text" id="cdVoice" placeholder="e.g. warm, confident, a bit funny"></div>
+  <div class="fld"><label class="fl" for="cdLang">Main language</label>
+    <select id="cdLang"></select></div>
+  <div class="fld"><label class="fl" for="cdTz">Where most viewers are</label>
+    <select id="cdTz"></select></div>
+  <div class="fld"><label class="fl">How often do you post?</label>
+    <div class="pillrow" id="cdPace"></div></div>
+  <button class="btn" id="cdSave">Save channel</button>
+  <div class="row">
+    <button class="btn ghost sm" id="cdCancel">Cancel</button>
+    <button class="btn danger sm" id="cdDelete" style="display:none">Delete channel</button>
+  </div>
+</div></dialog>
+
+<!-- channel picker -->
+<dialog id="pickDlg"><div class="dlg">
+  <h3>Switch channel</h3>
+  <p class="sub">Everything in the app follows this choice.</p>
+  <div id="pickList"></div>
+  <button class="btn ghost" id="pickClose" style="margin-top:8px">Close</button>
+</div></dialog>
+
+<!-- settings -->
+<dialog id="setDlg"><div class="dlg">
+  <h3>Settings</h3>
+  <p class="sub" id="setMode"></p>
+  <div id="keyBlock">
+    <div class="fld"><label class="fl" for="apiKey">Anthropic API key</label>
+      <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off">
+      <p class="hint">Stored only on this device and sent straight to Anthropic. Get one at
+        <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>.</p></div>
+    <div class="fld"><label class="fl" for="model">Model</label>
+      <select id="model">
+        <option value="claude-sonnet-5-5">Sonnet — fast and cheap</option>
+        <option value="claude-opus-5">Opus — strongest</option>
+        <option value="claude-haiku-5-5">Haiku — cheapest</option>
+      </select></div>
+    <div class="row"><button class="btn ghost sm" id="testBtn">Test key</button></div>
+    <p id="testOut" style="font-size:13.5px;margin-top:10px"></p>
+  </div>
+  <div class="fld" style="margin-top:16px"><label class="fl" for="myTz">Your time zone</label>
+    <select id="myTz"></select></div>
+  <div class="row"><button class="btn danger sm" id="wipeBtn">Erase all data</button></div>
+  <button class="btn" id="setClose" style="margin-top:16px">Done</button>
+</div></dialog>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------------- data ---------------- */
+var ZONES=[{l:"Sri Lanka (Colombo)",o:5.5},{l:"UAE / Gulf",o:4},{l:"India",o:5.5},{l:"Pakistan",o:5},
+  {l:"United Kingdom",o:0},{l:"Western Europe",o:1},{l:"US East Coast",o:-5},{l:"US Central",o:-6},
+  {l:"US West Coast",o:-8},{l:"Australia (Sydney)",o:11},{l:"Singapore / Malaysia",o:8},{l:"Philippines",o:8}];
+var LANGS=["English","Sinhala (සිංහල)","Sinhala + English mix","Tamil","Hindi","Arabic"];
+var PACES=[{k:"daily",l:"Daily"},{k:"5",l:"5 a week"},{k:"3",l:"3 a week"},{k:"2",l:"2 a week"},{k:"1",l:"Weekly"}];
+var DAYS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+var COLORS=["#ff4d5e","#31d4e8","#ff8fc8","#ffb545","#38d39f","#8b5cf6","#5b8cff","#f97316"];
+
+/* Slot templates. Times are in the AUDIENCE's local time.
+   Long-form goes a few hours before the evening peak so YouTube can index and
+   test it; Shorts go straight into the peak because their first hour decides. */
+function planFor(pace){
+  var S=["Short","19:00-21:00"], L=["Long-form","15:00-17:00"], R=["—","rest / film + batch"];
+  /* Rows are Sunday-first, matching DAYS. Friday evening is the strongest
+     Shorts window in every large study, so it is kept at every pace. */
+  var map={
+    daily:[["Short","13:00-16:00"],S,S,L,S,["Short","19:00-22:00"],L],
+    "5":[R,S,L,S,R,["Short","19:00-22:00"],L],
+    "3":[R,S,R,L,R,["Short","19:00-22:00"],R],
+    "2":[R,R,R,L,R,["Short","19:00-22:00"],R],
+    "1":[R,R,R,R,R,["Long-form","15:00-17:00"],R]
+  };
+  var rows=map[pace]||map["3"];
+  return DAYS.map(function(d,i){ return [d, rows[i][0], rows[i][1]]; });
+}
+
+var TASKS=[
+  ["Check what's happening in your niche","10 minutes, no more"],
+  ["Film or clip today's video","one strong moment beats ten average ones"],
+  ["Write the title before you edit","it tells you what to cut"],
+  ["Post in today's slot",""],
+  ["Reply to every comment for the first hour","this is the cheapest reach you will ever get"],
+  ["Check yesterday's CTR and retention","Studio → Content → tap the video"]
+];
+
+var TOOLS=[
+  {id:"ideas",g:"Before you film",ic:"💡",nm:"Video ideas",hn:"what to make next",
+   lbl:"What topic area?",ph:"e.g. winter grooming, or leave blank for anything",
+   p:function(c,i){return "Give 8 video ideas"+(i?" around: "+i:" for this channel right now")+".\nFor each: the idea in one line, the exact opening sentence to say out loud, whether it suits a Short or long-form, and one line on why it would work for this audience.\nRank them strongest first. Number them.";}},
+
+  {id:"titles",g:"Before you film",ic:"✍️",nm:"Title lab",hn:"10 options + the pick",
+   lbl:"What is the video about?",ph:"e.g. 3 cheap grooming products that actually work",
+   p:function(c,i){return "Write 10 title options for this video: "+i+"\nMix these hook types: curiosity gap, number list, result promise, mistake warning, versus, 'nobody tells you', timely angle.\nKeep every one under 60 characters so phones do not cut it off, and put the main keyword first.\nFormat each line as: title  |  3-6 word reason it earns the click\nThen a last line: BEST PICK: <the title> — <why it beats the others>";}},
+
+  {id:"thumb",g:"Before you film",ic:"🖼️",nm:"Thumbnail text",hn:"the other half of CTR",
+   lbl:"What is the video about?",ph:"e.g. 3 cheap grooming products that actually work",
+   p:function(c,i){return "Design 3 thumbnail concepts for this video: "+i+"\nFor each: the exact overlay words (3-4 words maximum, readable at phone size), what the image shows, the face expression if a face is in it, and the one colour that should dominate.\nThe text must NOT repeat the title - it should add to it.\nThen one line: which concept to test first and why.";}},
+
+  {id:"packaging",g:"Before you film",ic:"🧪",nm:"Packaging check",hn:"critique before you film",
+   lbl:"Paste your title, and describe your thumbnail",ph:"Title: My Winter Grooming Routine\nThumbnail: me in a mirror, text says WINTER ROUTINE",
+   p:function(c,i){return "Here is a planned title and thumbnail:\n"+i+"\n\nReview the packaging honestly, as someone who wants this video to do well.\n1) Score the title out of 10 and say exactly what is weak about it.\n2) Score the thumbnail idea out of 10 and say what is weak.\n3) Say whether the title and thumbnail are fighting each other or working together.\n4) Give one rewritten title and one rewritten thumbnail concept that would beat them.\nBe direct. Do not be encouraging for its own sake - a flattering review here costs real views.";}},
+
+  {id:"script",g:"Before you film",ic:"📝",nm:"Script + hook",hn:"first 5 seconds decide",
+   lbl:"What is the video about?",ph:"e.g. my 5 minute morning routine before work",
+   p:function(c,i){return "Write a full script for: "+i+"\nStructure: HOOK (the first 5 seconds, exact words, something that stops a scroll), SETUP (15 seconds on why they should care), BODY in clear beats with rough timestamps, CTA (natural, never begging).\nWrite the words to speak, not stage directions, except short bracketed notes where a visual is needed.\nSay at the top whether you wrote it for a Short (45 seconds) or long-form (6-8 minutes), based on the topic.";}},
+
+  {id:"series",g:"Before you film",ic:"🧱",nm:"Series planner",hn:"turns viewers into subscribers",
+   lbl:"What theme?",ph:"e.g. getting ready for a wedding season",
+   p:function(c,i){return "Plan a 5-video series on: "+i+"\nA series is what turns a one-time viewer into a subscriber, so each video must make the next one feel necessary.\nFor each: the title, the one thing it covers, the cliffhanger or open loop that leads into the next, and the order to publish.\nThen: what to say at the end of each video to pull them to the next one, and a playlist title.";}},
+
+  {id:"kit",g:"When you publish",ic:"📦",nm:"Description + tags",hn:"where search traffic lives",
+   lbl:"What is the video about?",ph:"paste your title or describe the video",
+   p:function(c,i){return "Write the full publishing kit for: "+i+"\n1) DESCRIPTION - the first two lines must work as a search snippet and carry the main keyword, then a short paragraph, then chapter placeholders, then a links block.\n2) TAGS - 15 comma separated, mixing broad and long-tail.\n3) HASHTAGS - 3 for the title area.\n4) PINNED COMMENT - one line that asks something people will actually answer.";}},
+
+  {id:"shorts",g:"When you publish",ic:"✂️",nm:"Shorts from this",hn:"one video becomes five",
+   lbl:"Describe the video, or paste the script",ph:"e.g. 8 minute grooming routine covering skin, hair, beard, fragrance",
+   p:function(c,i){return "Here is a long-form video: "+i+"\nPull out 5 Shorts from it.\nFor each: which part of the video it comes from, the exact hook line to open with, how to cut it so it loops, the on-screen text, and a caption under 100 characters.\nA Short is not a trailer for the long video - each one must work completely on its own.";}},
+
+  {id:"community",g:"When you publish",ic:"💬",nm:"Community post",hn:"stay visible between uploads",
+   lbl:"What do you want to post about?",ph:"e.g. asking which video they want next",
+   p:function(c,i){return "Write 4 community post options about: "+i+"\nMix the formats: a poll with options, a behind-the-scenes line, a question that starts an argument people enjoy, and a teaser for the next video.\nKeep each short. Community posts live or die on being easy to answer in one tap or one word.";}},
+
+  {id:"flop",g:"After it's live",ic:"🩺",nm:"Flop doctor",hn:"why a video underperformed",
+   lbl:"Paste the numbers from YouTube Studio",ph:"Title: ...\nImpressions: 4,200\nCTR: 2.1%\nAverage view duration: 0:48 of 6:10\nViews: 90",
+   p:function(c,i){return "Here are the stats for a video that underperformed:\n"+i+"\n\nDiagnose it properly.\n1) Say whether the problem is PACKAGING (nobody clicked) or CONTENT (they clicked and left), using the CTR and retention numbers to justify it. Low CTR with decent retention is a packaging problem; good CTR with early drop-off is a content problem.\n2) Name the single biggest thing to fix.\n3) Give 3 specific changes for the next video.\n4) Say whether this video is worth re-uploading with new packaging or should be left alone.\nUse the actual numbers given. If a number needed for the diagnosis is missing, say which one and what it would tell us.";}},
+
+  {id:"replies",g:"After it's live",ic:"🙋",nm:"Comment replies",hn:"first hour reach",
+   lbl:"Paste the comments, one per line",ph:"bro which trimmer is that\nfirst!!\nthis didn't work for me",
+   p:function(c,i){return "Here are comments on a video:\n"+i+"\n\nWrite a reply to each one, in the channel's voice.\nRules: replies that ask something back get more engagement than replies that close the conversation, so end most of them with a question or an invitation. Keep each under 2 lines. Be warm with critics, never defensive. Number them to match the comments.";}},
+
+  {id:"next",g:"After it's live",ic:"🔁",nm:"What to make next",hn:"double down on what worked",
+   lbl:"Which video did well, and what do you know about why?",ph:"e.g. the budget products video got 3x my normal views, lots of comments asking where to buy",
+   p:function(c,i){return "A video did well: "+i+"\n\nWork out what to do with that.\n1) Name the specific thing that worked - the topic, the format, the hook, or the packaging. Be precise, because copying the wrong element is how channels waste a hit.\n2) Give 5 follow-up videos that reuse that exact element without repeating the video.\n3) Say what to change in the channel's normal routine based on this.";}},
+
+  {id:"audit",g:"After it's live",ic:"📊",nm:"Channel check-up",hn:"an honest outside look",
+   lbl:"Describe where the channel is now",ph:"e.g. 1,200 subs, posting 3 Shorts a week, views stuck around 300, best video did 9k",
+   p:function(c,i){return "Here is where the channel stands: "+i+"\n\nGive an honest assessment, the kind a blunt friend who knows YouTube would give.\n1) What is actually holding this channel back right now - one thing, the biggest one.\n2) What is already working that should be protected.\n3) The 3 changes that would move the numbers most over the next 30 days, in order.\n4) One thing to stop doing entirely.\nDo not soften it and do not list generic YouTube advice. Base everything on the specifics given, and say plainly if something important is missing from the description.";}}
+];
+
+/* ---------------- state ---------------- */
+var KEY="autopilot.v2";
+var S={channels:[],active:null,saved:[],checks:{},apiKey:"",model:"claude-sonnet-5-5",myTz:1};
+var db=null,uid=null,useDb=false,sample=null,ready=false;
+
+function blank(){return{id:"c"+Date.now()+Math.floor(Math.random()*999),name:"",handle:"",niche:"",
+  audience:"",voice:"",lang:"English",tz:0,pace:"3",color:COLORS[S.channels.length%COLORS.length]};}
+
+function $(id){return document.getElementById(id);}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
+function ch(){ return S.channels.filter(function(c){return c.id===S.active;})[0]||S.channels[0]||null; }
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function stamp(){var d=new Date();return d.toLocaleDateString(undefined,{day:"numeric",month:"short"})+" "+
+  d.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"});}
+function initials(n){var p=String(n||"?").trim().split(/\s+/);return ((p[0]||"?")[0]+(p[1]?p[1][0]:"")).toUpperCase();}
+
+function shiftRange(r,from,to){
+  var m=/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(r); if(!m) return null;
+  var diff=to-from;
+  function one(h,mi){var t=h*60+mi+diff*60,d=0;
+    while(t<0){t+=1440;d--;} while(t>=1440){t-=1440;d++;}
+    return{s:String(Math.floor(t/60)).padStart(2,"0")+":"+String(Math.round(t%60)).padStart(2,"0"),d:d};}
+  var a=one(+m[1],+m[2]),b=one(+m[3],+m[4]);
+  return a.s+"-"+b.s+(a.d<0?" (prev day)":a.d>0?" (next day)":"");
+}
+
+/* ---------------- storage ---------------- */
+function loadLocal(){
+  try{var raw=localStorage.getItem(KEY); if(raw){var p=JSON.parse(raw); for(var k in p) if(p[k]!=null) S[k]=p[k];}}catch(e){}
+}
+var writing=false;
+function persist(){
+  try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){}
+  if(useDb && !writing){
+    writing=true;
+    db.doc("data/users/"+uid+"/state").set({s:S}).catch(function(){}).then(function(){writing=false;});
+  }
+}
+
+/* ---------------- AI ---------------- */
+function askAI(text,maxTokens){
+  if(sample){
+    return sample(text,{modelTier:"default",max_tokens:maxTokens}).then(function(r){return (r&&r.text)||"";},
+      function(e){ throw {kind:(e&&e.code==="rate_limited")?"rate":"api",msg:(e&&e.message)||""}; });
+  }
+  if(!S.apiKey) return Promise.reject({kind:"nokey"});
+  return fetch("https://api.anthropic.com/v1/messages",{
+    method:"POST",
+    headers:{"content-type":"application/json","x-api-key":S.apiKey,
+      "anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+    body:JSON.stringify({model:S.model,max_tokens:maxTokens||1800,messages:[{role:"user",content:text}]})
+  }).then(function(r){return r.json().then(function(j){
+    if(!r.ok){var m=(j&&j.error&&j.error.message)||("HTTP "+r.status);
+      throw {kind:r.status===401?"badkey":r.status===429?"rate":"api",msg:m};}
+    return (j.content&&j.content[0]&&j.content[0].text)||"";
+  });});
+}
+
+function preamble(c,lang){
+  return "You are the production assistant for a YouTube channel. Everything you write is for this channel only.\n"+
+    "CHANNEL: "+(c.name||"(unnamed)")+(c.handle?" ("+c.handle+")":"")+"\n"+
+    "WHAT IT IS ABOUT: "+(c.niche||"not specified")+"\n"+
+    "WHO WATCHES: "+(c.audience||"not specified")+"\n"+
+    "HOW THE CREATOR TALKS: "+(c.voice||"natural and direct")+"\n"+
+    "WRITE IN: "+lang+"\n\n"+
+    "Rules: plain text only, no markdown stars or hashes. Short numbered or dashed lines. "+
+    "Be specific to this channel - generic YouTube advice is worthless here. No preamble, no sign-off.\n\n";
+}
+
+/* ---------------- render ---------------- */
+function renderHeader(){
+  var c=ch();
+  $("chanNm").textContent = c? (c.name||"Unnamed channel") : "No channel yet";
+  var av=$("chanAv");
+  av.textContent = c? initials(c.name) : "+";
+  av.style.background = c? c.color : "var(--line2)";
+}
+
+function renderOnboard(){
+  var box=$("onboard"); box.textContent="";
+  if(S.channels.length) return;
+  var card=el("div","hero");
+  card.appendChild(el("div","lbl","Start here"));
+  var h=el("h3","","Add your first channel");
+  card.appendChild(h);
+  card.appendChild(el("p","","Tell the app what your channel is about and who watches it. Everything it writes — titles, hooks, thumbnails, replies — is shaped by that."));
+  var b=el("button","btn","＋ Add a channel");
+  b.onclick=function(){ openChan(null); };
+  card.appendChild(b);
+  box.appendChild(card);
+}
+
+function renderHome(){
+  var box=$("homeBody"); box.textContent="";
+  var c=ch(); if(!c) return;
+
+  var dn=DAYS[new Date().getDay()];
+  var plan=planFor(c.pace).filter(function(r){return r[0]===dn;})[0];
+  var isRest = plan && plan[1]==="—";
+  var conv = plan && !isRest ? shiftRange(plan[2],ZONES[c.tz].o,ZONES[S.myTz].o) : null;
+
+  var hero=el("div","hero");
+  hero.appendChild(el("div","lbl",new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})));
+  if(isRest){
+    hero.appendChild(el("h3","","Rest day — film and batch"));
+    hero.appendChild(el("p","","No upload scheduled for "+(c.name||"this channel")+" today. Good day to record ahead or plan the next series."));
+  }else if(conv){
+    hero.appendChild(el("h3","","Post a "+plan[1].toLowerCase()+" today"));
+    var big=el("div","slotbig",conv.split("-")[0]);
+    hero.appendChild(big);
+    hero.appendChild(el("div","slotsub","your time · "+plan[2]+" where your viewers are"));
+    hero.appendChild(el("p","",""));
+  }else{
+    hero.appendChild(el("h3","","No slot set"));
+    hero.appendChild(el("p","","Set how often you post in the Channels tab."));
+  }
+  var go=el("button","btn","Open the tools");
+  go.onclick=function(){ nav("tools"); };
+  hero.appendChild(go);
+  box.appendChild(hero);
+
+  /* checklist */
+  var dk=todayKey();
+  var st=(S.checks[dk]&&S.checks[dk][c.id])||{};
+  var card=el("div","card");
+  card.appendChild(el("p","ctitle","Today's checklist"));
+  var pr=el("div","prog"); var bar=el("i"); pr.appendChild(bar); card.appendChild(pr);
+  var done=0, list=el("div");
+  TASKS.forEach(function(t,i){
+    var w=el("div","task"), cb=el("input"); cb.type="checkbox"; cb.checked=!!st[i]; if(st[i])done++;
+    cb.onchange=function(){
+      if(!S.checks[dk])S.checks[dk]={};
+      if(!S.checks[dk][c.id])S.checks[dk][c.id]={};
+      S.checks[dk][c.id][i]=cb.checked;
+      var ks=Object.keys(S.checks);
+      if(ks.length>25){ks.sort().slice(0,ks.length-25).forEach(function(k){delete S.checks[k];});}
+      persist(); renderHome();
+    };
+    var tx=el("div","tx"); tx.appendChild(document.createTextNode(t[0]));
+    if(t[1]){var sm=el("small"); sm.style.cssText="display:block;color:var(--tx3);font-size:12.5px;margin-top:3px";
+      sm.textContent=t[1]; tx.appendChild(sm);}
+    w.appendChild(cb); w.appendChild(tx); list.appendChild(w);
+  });
+  bar.style.width=Math.round(done/TASKS.length*100)+"%";
+  card.appendChild(list);
+  box.appendChild(card);
+}
+
+function renderTools(){
+  var box=$("toolList"); box.textContent="";
+  if(!S.channels.length){
+    box.appendChild(el("div","empty","Add a channel first — the tools need to know who they're writing for."));
+    return;
+  }
+  var groups=[];
+  TOOLS.forEach(function(t){ if(groups.indexOf(t.g)<0) groups.push(t.g); });
+  groups.forEach(function(g){
+    box.appendChild(el("div","grp",g));
+    var grid=el("div","tools");
+    TOOLS.filter(function(t){return t.g===g;}).forEach(function(t){
+      var b=el("button","tool");
+      b.appendChild(el("div","ic",t.ic));
+      b.appendChild(el("div","nm",t.nm));
+      b.appendChild(el("div","hn",t.hn));
+      b.onclick=function(){ openTool(t); };
+      grid.appendChild(b);
+    });
+    box.appendChild(grid);
+  });
+}
+
+function renderPlan(){
+  var box=$("chanList"); box.textContent="";
+  if(!S.channels.length){
+    box.appendChild(el("div","empty","No channels yet."));
+  }
+  S.channels.forEach(function(c){
+    var r=el("div","chrow"+(c.id===S.active?" sel":""));
+    var av=el("div","av",initials(c.name)); av.style.background=c.color; av.style.width="38px";
+    av.style.height="38px"; av.style.borderRadius="12px"; av.style.fontSize="15px";
+    r.appendChild(av);
+    var m=el("div","meta");
+    m.appendChild(el("div","t",c.name||"Unnamed channel"));
+    m.appendChild(el("div","s",(c.handle?c.handle+" · ":"")+(c.niche||"no description yet")));
+    r.appendChild(m);
+    var e=el("button","btn ghost sm","Edit");
+    e.onclick=function(ev){ ev.stopPropagation(); openChan(c); };
+    r.appendChild(e);
+    r.onclick=function(){ S.active=c.id; persist(); renderAll(); };
+    box.appendChild(r);
+  });
+
+  var pb=$("planBody"); pb.textContent="";
+  var c=ch(); if(!c) return;
+  var card=el("div","card");
+  card.appendChild(el("p","ctitle","Weekly plan — "+(c.name||"channel")));
+  var tb=el("table");
+  var th=el("thead"); var tr=el("tr");
+  ["Day","Format","Slot"].forEach(function(h){tr.appendChild(el("th",null,h));});
+  th.appendChild(tr); tb.appendChild(th);
+  var tbody=el("tbody");
+  planFor(c.pace).forEach(function(r){
+    var row=el("tr");
+    row.appendChild(el("td",null,r[0]));
+    var t2=el("td");
+    if(r[1]==="Short")t2.appendChild(el("span","tag s","SHORT"));
+    else if(r[1]==="Long-form")t2.appendChild(el("span","tag l","LONG"));
+    else t2.appendChild(el("span",null,"—"));
+    row.appendChild(t2);
+    var t3=el("td","slot");
+    t3.appendChild(document.createTextNode(r[2]));
+    var conv=shiftRange(r[2],ZONES[c.tz].o,ZONES[S.myTz].o);
+    if(conv) t3.appendChild(el("span","me","your time: "+conv));
+    row.appendChild(t3);
+    tbody.appendChild(row);
+  });
+  tb.appendChild(tbody); card.appendChild(tb);
+  pb.appendChild(card);
+
+  var n=el("div","note");
+  n.innerHTML='<b>Use these for about a month, then replace them.</b> YouTube says publish time barely affects a normal video long term — it mostly matters for a Short’s first hour. Your own answer is in Studio → Analytics → Audience → "When your viewers are on YouTube". Once you have that chart, set your slots from it.';
+  pb.appendChild(n);
+}
+
+function renderSaved(){
+  var box=$("savedList"); box.textContent="";
+  if(!S.saved.length){ box.appendChild(el("div","empty","Nothing saved yet. Tap Save on anything a tool writes.")); return; }
+  S.saved.forEach(function(x,i){
+    var d=el("div","saved"), sm=el("div","sm");
+    [x.chName||"—","·",x.tool,"·",x.when].forEach(function(s){ sm.appendChild(el("span",null,s)); });
+    d.appendChild(sm);
+    d.appendChild(el("div","bd",x.text));
+    var row=el("div","row");
+    var cp=el("button","btn ghost sm","Copy"); cp.onclick=function(){copy(x.text,cp);};
+    var rm=el("button","btn ghost sm","Delete");
+    rm.onclick=function(){ S.saved.splice(i,1); persist(); renderSaved(); };
+    row.appendChild(cp); row.appendChild(rm); d.appendChild(row);
+    box.appendChild(d);
+  });
+}
+
+function renderAll(){ renderHeader(); renderOnboard(); renderHome(); renderTools(); renderPlan(); renderSaved(); }
+
+/* ---------------- tabs ---------------- */
+var TABS=[{id:"home",l:"Home",d:"M3 11l9-8 9 8M5 10v10h14V10"},
+  {id:"tools",l:"Tools",d:"M4 6h7M4 12h7M4 18h7M15 6h5M15 12h5M15 18h5"},
+  {id:"plan",l:"Channels",d:"M4 5h16v14H4zM4 10h16M9 10v9"},
+  {id:"saved",l:"Saved",d:"M6 3h12v18l-6-5-6 5V3z"}];
+TABS.forEach(function(t,i){
+  var b=el("button"); b.dataset.t=t.id; b.setAttribute("aria-selected",i===0?"true":"false");
+  b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+t.d+'"/></svg>';
+  b.appendChild(el("span",null,t.l));
+  b.onclick=function(){ nav(t.id); };
+  $("tabbar").appendChild(b);
+});
+function nav(id){
+  TABS.forEach(function(t){ $("p-"+t.id).classList.toggle("on",t.id===id); });
+  Array.prototype.forEach.call($("tabbar").children,function(b){
+    b.setAttribute("aria-selected", b.dataset.t===id?"true":"false"); });
+  window.scrollTo(0,0);
+}
+
+/* ---------------- tool dialog ---------------- */
+var curTool=null, lastText="", busy=false;
+function openTool(t){
+  var c=ch(); if(!c) return;
+  curTool=t;
+  $("tdTitle").textContent=t.nm;
+  $("tdSub").textContent="For "+(c.name||"this channel");
+  $("tdLabel").textContent=t.lbl;
+  $("tdInput").placeholder=t.ph;
+  $("tdInput").value="";
+  $("tdHint").textContent = t.id==="flop" ? "Studio → Content → tap the video → Analytics. Paste whatever numbers you can see."
+    : t.id==="replies" ? "Paste as many as you like, one per line." : "";
+  $("tdOut").textContent=""; $("tdActions").style.display="none";
+  var sel=$("tdLang"); sel.textContent="";
+  LANGS.forEach(function(l){var o=document.createElement("option");o.textContent=l;sel.appendChild(o);});
+  sel.value = LANGS.indexOf(c.lang)>=0 ? c.lang : "English";
+  $("toolDlg").showModal();
+}
+function runTool(){
+  if(busy||!curTool) return;
+  var c=ch(); if(!c) return;
+  var v=$("tdInput").value.trim();
+  var needsInput = ["titles","thumb","packaging","script","series","kit","shorts","community","flop","replies","next","audit"].indexOf(curTool.id)>=0;
+  if(needsInput && !v){ $("tdInput").focus(); return; }
+  busy=true;
+  var btn=$("tdGo"); btn.disabled=true; btn.textContent="";
+  btn.appendChild(el("span","spin")); btn.appendChild(document.createTextNode(" Writing…"));
+  var out=$("tdOut"); out.textContent="Thinking…"; $("tdActions").style.display="none";
+  askAI(preamble(c,$("tdLang").value)+curTool.p(c,v)).then(function(t){
+    lastText=t; out.textContent=t; $("tdActions").style.display="flex";
+  }).catch(function(e){
+    out.textContent =
+      e.kind==="nokey"  ? "Add your Anthropic API key in Settings (the ⚙ at the top) to use the tools. Everything else works without it." :
+      e.kind==="badkey" ? "That API key was rejected. Check it in Settings." :
+      e.kind==="rate"   ? "Rate limited — wait a minute and tap Generate again." :
+      e.msg             ? "The AI call failed: "+e.msg :
+                          "Couldn't reach the AI. Check your internet and try again.";
+  }).then(function(){
+    busy=false; btn.disabled=false; btn.textContent="Generate";
+  });
+}
+function copy(text,btn){
+  var done=function(){var o=btn.textContent;btn.textContent="Copied";setTimeout(function(){btn.textContent=o;},1400);};
+  try{ navigator.clipboard.writeText(text).then(done,function(){btn.textContent="Select & copy";}); }
+  catch(e){ btn.textContent="Select & copy"; }
+}
+$("tdGo").onclick=runTool;
+$("tdAgain").onclick=runTool;
+$("tdCopy").onclick=function(){ copy(lastText,$("tdCopy")); };
+$("tdSave").onclick=function(){
+  if(!lastText) return;
+  var c=ch();
+  S.saved.unshift({chName:c?c.name:"",tool:curTool.nm,text:lastText,when:stamp()});
+  if(S.saved.length>100) S.saved.length=100;
+  persist(); renderSaved();
+  var b=$("tdSave"); b.textContent="Saved ✓"; setTimeout(function(){b.textContent="Save";},1400);
+};
+$("tdClose").onclick=function(){ $("toolDlg").close(); };
+
+/* ---------------- channel dialog ---------------- */
+var editing=null;
+function fillSelect(sel,items,val){
+  sel.textContent="";
+  items.forEach(function(x,i){ var o=document.createElement("option"); o.textContent=x; o.value=i; sel.appendChild(o); });
+  sel.value=val;
+}
+function openChan(c){
+  editing = c || blank();
+  $("cdTitle").textContent = c? "Edit channel" : "Add a channel";
+  $("cdName").value=editing.name; $("cdHandle").value=editing.handle;
+  $("cdNiche").value=editing.niche; $("cdAud").value=editing.audience; $("cdVoice").value=editing.voice;
+  var ls=$("cdLang"); ls.textContent="";
+  LANGS.forEach(function(l){var o=document.createElement("option");o.textContent=l;o.value=l;ls.appendChild(o);});
+  ls.value=editing.lang;
+  fillSelect($("cdTz"),ZONES.map(function(z){return z.l;}),editing.tz);
+  var pr=$("cdPace"); pr.textContent="";
+  PACES.forEach(function(p){
+    var b=el("button","pill",p.l); b.dataset.k=p.k;
+    b.setAttribute("aria-pressed", p.k===editing.pace?"true":"false");
+    b.onclick=function(){ editing.pace=p.k;
+      Array.prototype.forEach.call(pr.children,function(x){ x.setAttribute("aria-pressed", x.dataset.k===p.k?"true":"false"); }); };
+    pr.appendChild(b);
+  });
+  $("cdDelete").style.display = c? "block":"none";
+  $("chanDlg").showModal();
+}
+$("cdSave").onclick=function(){
+  if(!editing) return;
+  var nm=$("cdName").value.trim();
+  if(!nm){ $("cdName").focus(); return; }
+  editing.name=nm;
+  editing.handle=$("cdHandle").value.trim();
+  editing.niche=$("cdNiche").value.trim();
+  editing.audience=$("cdAud").value.trim();
+  editing.voice=$("cdVoice").value.trim();
+  editing.lang=$("cdLang").value;
+  editing.tz=parseInt($("cdTz").value,10)||0;
+  if(S.channels.indexOf(editing)<0){ S.channels.push(editing); S.active=editing.id; }
+  persist(); $("chanDlg").close(); renderAll();
+};
+$("cdCancel").onclick=function(){ $("chanDlg").close(); };
+$("cdDelete").onclick=function(){
+  var b=$("cdDelete");
+  if(!b.dataset.armed){ b.dataset.armed="1"; b.textContent="Tap again to delete";
+    setTimeout(function(){ delete b.dataset.armed; b.textContent="Delete channel"; },4000); return; }
+  S.channels=S.channels.filter(function(x){return x.id!==editing.id;});
+  if(S.active===editing.id) S.active=S.channels.length?S.channels[0].id:null;
+  delete b.dataset.armed; b.textContent="Delete channel";
+  persist(); $("chanDlg").close(); renderAll();
+};
+
+/* ---------------- picker ---------------- */
+$("chanBtn").onclick=function(){
+  if(!S.channels.length){ openChan(null); return; }
+  var box=$("pickList"); box.textContent="";
+  S.channels.forEach(function(c){
+    var r=el("div","chrow"+(c.id===S.active?" sel":""));
+    var av=el("div","av",initials(c.name)); av.style.background=c.color;
+    av.style.width="36px"; av.style.height="36px"; av.style.borderRadius="12px";
+    r.appendChild(av);
+    var m=el("div","meta");
+    m.appendChild(el("div","t",c.name||"Unnamed"));
+    m.appendChild(el("div","s",c.handle||c.niche||""));
+    r.appendChild(m);
+    r.onclick=function(){ S.active=c.id; persist(); $("pickDlg").close(); renderAll(); };
+    box.appendChild(r);
+  });
+  var add=el("button","btn ghost","＋ Add another channel");
+  add.onclick=function(){ $("pickDlg").close(); openChan(null); };
+  box.appendChild(add);
+  $("pickDlg").showModal();
+};
+$("pickClose").onclick=function(){ $("pickDlg").close(); };
+
+/* ---------------- settings ---------------- */
+$("gearBtn").onclick=function(){
+  $("keyBlock").style.display = sample ? "none" : "block";
+  $("setMode").textContent = sample
+    ? "The AI runs through your Claude account here, so there's no key to set and nothing extra to pay."
+    : "The tools call Anthropic directly with your own key.";
+  $("apiKey").value=S.apiKey; $("model").value=S.model; $("testOut").textContent="";
+  fillSelect($("myTz"),ZONES.map(function(z){return z.l;}),S.myTz);
+  $("setDlg").showModal();
+};
+$("setClose").onclick=function(){
+  S.apiKey=$("apiKey").value.trim(); S.model=$("model").value;
+  S.myTz=parseInt($("myTz").value,10)||0;
+  persist(); $("setDlg").close(); renderAll();
+};
+$("testBtn").onclick=function(){
+  S.apiKey=$("apiKey").value.trim(); S.model=$("model").value; persist();
+  var o=$("testOut"); o.className=""; o.textContent="Testing…";
+  askAI("Reply with the single word: ready",16).then(function(){
+    o.className="ok"; o.textContent="✓ Key works.";
+  },function(e){
+    o.className="bad";
+    o.textContent = e.kind==="nokey"?"Paste a key first." : e.kind==="badkey"?"✗ Key rejected." : "✗ "+(e.msg||"Could not reach the API.");
+  });
+};
+$("wipeBtn").onclick=function(){
+  var b=$("wipeBtn");
+  if(!b.dataset.armed){ b.dataset.armed="1"; b.textContent="Tap again to erase everything";
+    setTimeout(function(){ delete b.dataset.armed; b.textContent="Erase all data"; },4000); return; }
+  try{ localStorage.removeItem(KEY); }catch(e){}
+  S={channels:[],active:null,saved:[],checks:{},apiKey:"",model:"claude-sonnet-5-5",myTz:1};
+  delete b.dataset.armed; b.textContent="Erase all data";
+  persist(); $("setDlg").close(); renderAll();
+};
+
+/* ---------------- boot ---------------- */
+loadLocal();
+renderAll();
+
+(function(){
+  if(!window.claude || !window.claude.use) return;
+  var t=setTimeout(function(){},10000);
+  Promise.resolve(window.claude.use("sample")).then(function(s){ sample=s; clearTimeout(t); },function(){});
+  Promise.resolve(window.claude.use("db")).then(function(d){
+    if(!d) return null;
+    db=d;
+    return Promise.resolve(window.claude.use("user")).then(function(u){
+      if(!u) return null;
+      return u.id().then(function(i){
+        uid=i; useDb=true;
+        return db.doc("data/users/"+uid+"/state").get().then(function(doc){
+          if(doc&&doc.data&&doc.data.s){
+            var p=doc.data.s;
+            if((p.channels&&p.channels.length) || (p.saved&&p.saved.length)){
+              for(var k in p) if(p[k]!=null) S[k]=p[k];
+              renderAll();
+            }
+          }
+        });
+      });
+    });
+  }).catch(function(){});
+})();
+
+})();
+</script>
+</body>
+</html>
