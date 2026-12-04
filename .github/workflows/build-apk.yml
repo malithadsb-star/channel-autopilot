@@ -12,11 +12,24 @@ jobs:
       - name: Get the repo
         uses: actions/checkout@v4
 
-      # The project is kept zipped so its folder structure stays intact.
       - name: Unpack the project
         run: |
           unzip -q "Channel Autopilot (Android).zip"
           ls androidapp
+
+      - name: Align the Kotlin libraries
+        run: |
+          {
+            echo ''
+            echo 'configurations.all {'
+            echo '  resolutionStrategy {'
+            echo "    force 'org.jetbrains.kotlin:kotlin-stdlib:1.9.24'"
+            echo "    force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.24'"
+            echo "    force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.24'"
+            echo '  }'
+            echo '}'
+          } >> androidapp/app/build.gradle
+          tail -12 androidapp/app/build.gradle
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
